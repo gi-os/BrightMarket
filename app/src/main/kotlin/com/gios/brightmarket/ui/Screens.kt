@@ -193,9 +193,14 @@ fun SearchField(query: String, onQuery: (String) -> Unit) {
  * faster route when the code is in front of you.
  */
 @Composable
-fun AddScreen(onSubmit: (String) -> Unit, onScan: () -> Unit) {
-    var typed by remember { mutableStateOf("") }
-
+fun AddScreen(
+    text: String,
+    onTextChange: (String) -> Unit,
+    prerelease: Boolean,
+    onTogglePrerelease: () -> Unit,
+    onSubmit: (String) -> Unit,
+    onScan: () -> Unit,
+) {
     Column(
         Modifier
             .fillMaxSize()
@@ -207,22 +212,36 @@ fun AddScreen(onSubmit: (String) -> Unit, onScan: () -> Unit) {
         Text("PASTE A LINK", style = MaterialTheme.typography.titleMedium, color = Light.ContentSecondary)
         Spacer(Modifier.height(gridUnits(0.4f)))
         LightTextField(
-            value = typed,
-            onValueChange = { typed = it },
+            value = text,
+            onValueChange = onTextChange,
             placeholder = "https://…",
         )
         Spacer(Modifier.height(gridUnits(0.6f)))
         Text(
             "ADD",
             style = MaterialTheme.typography.labelLarge,
-            color = if (typed.isBlank()) Light.ContentSecondary else Light.Content,
+            color = if (text.isBlank()) Light.ContentSecondary else Light.Content,
             modifier = Modifier
-                .lightClickable(enabled = typed.isNotBlank()) { onSubmit(typed.trim()) }
+                .lightClickable(enabled = text.isNotBlank()) { onSubmit(text.trim()) }
                 .padding(vertical = gridUnits(0.4f), horizontal = gridUnits(0.1f)),
         )
         Spacer(Modifier.height(gridUnits(0.4f)))
         Text(
             "A GitHub repo, a brightmarket.gzl.dev link, or a direct .apk URL.",
+            style = MaterialTheme.typography.bodySmall,
+            color = Light.ContentSecondary,
+        )
+
+        Spacer(Modifier.height(gridUnits(1f)))
+        Text(
+            if (prerelease) "PRE-RELEASES: ON" else "PRE-RELEASES: OFF",
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier
+                .lightClickable(onClick = onTogglePrerelease)
+                .padding(vertical = gridUnits(0.4f)),
+        )
+        Text(
+            "For new GitHub repos you add or scan.",
             style = MaterialTheme.typography.bodySmall,
             color = Light.ContentSecondary,
         )

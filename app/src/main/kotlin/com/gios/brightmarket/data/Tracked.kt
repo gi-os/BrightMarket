@@ -129,6 +129,9 @@ object Tracked {
         return bare?.let { "${it.groupValues[1]}/${it.groupValues[2]}" }
     }
 
+    fun entryFromInput(text: String, prerelease: Boolean): Entry? =
+        repoFromAny(text)?.let { Entry(repo = it, prerelease = prerelease) }
+
     /**
      * The last run of digits anywhere in a release tag.
      *
