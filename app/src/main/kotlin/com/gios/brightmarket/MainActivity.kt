@@ -117,6 +117,8 @@ class MainActivity : ComponentActivity() {
     private var scanning by mutableStateOf(false)
     /** The plus menu. Distinct from [scanning]: the camera is one route off it. */
     private var adding by mutableStateOf(false)
+    private var addText by mutableStateOf("")
+    private var addPrerelease by mutableStateOf(false)
     private var trackedRows by mutableStateOf<List<TrackedRow>>(emptyList())
     private var followed by mutableStateOf<Set<String>>(emptySet())
 
@@ -261,16 +263,20 @@ class MainActivity : ComponentActivity() {
                     return@BrightMarketTheme
                 }
 
-                if (adding) {
+                if (adding && !scanning) {
                     // Same reasoning as the scanner, minus the urgency: a top
                     // bar is the only way off, and the gesture should work.
                     BackHandler { adding = false }
                     Column(Modifier.fillMaxSize().background(Light.Background)) {
                         TopBar("ADD AN APP", onBack = { adding = false })
                         AddScreen(
+                            text = addText,
+                            onTextChange = { addText = it },
+                            prerelease = addPrerelease,
+                            onTogglePrerelease = { addPrerelease = !addPrerelease },
                             onSubmit = { text ->
                                 adding = false
-                                onScanned(text)
+                                onScanned(text, addPrerelease)
                             },
                             onScan = { scanning = true },
                         )
@@ -290,9 +296,10 @@ class MainActivity : ComponentActivity() {
                         TopBar("SCAN", onBack = { scanning = false })
                         ScanScreen(
                             onScanned = { text ->
+                                val prerelease = adding && addPrerelease
                                 scanning = false
                                 adding = false
-                                onScanned(text)
+                                onScanned(text, prerelease)
                             },
                             onCancel = { scanning = false },
                         )
@@ -397,7 +404,11 @@ class MainActivity : ComponentActivity() {
                 Column(Modifier.fillMaxSize().background(Light.Background)) {
                     TopBar(
                         "BRIGHTMARKET",
-                        onAdd = { adding = true },
+                        onAdd = {
+                            addText = ""
+                            addPrerelease = false
+                            adding = true
+                        },
                         onRefresh = {
                             if (!loading) {
                                 manualRefresh = true
@@ -580,7 +591,7 @@ class MainActivity : ComponentActivity() {
      * repo URL — which is what makes this useful for apps nobody has submitted
      * — and a direct link to an .apk.
      */
-    private fun onScanned(text: String) {
+    private fun onScanned(text: String, prerelease: Boolean) {
         val link = Focus.parseLink(text)
         if (link != null) {
             handleLinkValue(link)
@@ -596,18 +607,19 @@ class MainActivity : ComponentActivity() {
             return
         }
 
-        val repo = Tracked.repoFromAny(text)
-        if (repo == null) {
+        val entry = Tracked.entryFromInput(text, prerelease)
+        if (entry == null) {
             toast("Not a BrightMarket link, a GitHub repo, or an .apk URL.")
             return
         }
+        val repo = entry.repo
         if (apps.any { it.repo.equals(repo, ignoreCase = true) }) {
             // Already indexed: open it properly rather than tracking a duplicate
             // that would then update itself alongside the indexed copy.
             selected = apps.first { it.repo.equals(repo, ignoreCase = true) }
             return
         }
-        val added = Tracked.add(this, Tracked.Entry(repo = repo))
+        val added = Tracked.add(this, entry)
         toast(if (added) "Tracking $repo" else "Already tracking $repo")
         refreshTracked()
     }

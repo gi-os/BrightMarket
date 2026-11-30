@@ -132,53 +132,62 @@ fun ScanScreen(onScanned: (String) -> Unit, onCancel: () -> Unit) {
 
 @Composable
 private fun CameraPreview(onScanned: (String) -> Unit) {
+    val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val executor = remember { Executors.newSingleThreadExecutor() }
-    // One scan per visit to this screen. Without the latch a held-still code
-    // fires on every analysed frame, which would stack dozens of navigations.
-    var handled by remember { mutableStateOf(false) }
-    DisposableEffect(Unit) { onDispose { executor.shutdown() } }
+    val latestOnScanned by rememberUpdatedState(onScanned)
+    val previewView = remember(context) {
+        PreviewView(context).apply {
+            // A SurfaceView can draw over the top bar. COMPATIBLE uses a TextureView.
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+        }
+    }
 
-    AndroidView(
-        modifier = Modifier.fillMaxSize(),
-        factory = { ctx ->
-            val previewView = PreviewView(ctx).apply {
-                // COMPATIBLE is a TextureView. The default, PERFORMANCE, is a
-                // SurfaceView composited in its own layer, which on some devices
-                // draws over everything around it -- including the top bar with
-                // the only way off this screen. Slightly more expensive and
-                // correct, which is the right trade for a viewfinder that is on
-                // screen for a few seconds.
-                implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-            }
-            val future = ProcessCameraProvider.getInstance(ctx)
-            future.addListener({
-                val provider = future.get()
-                val preview = Preview.Builder().build().also {
-                    it.setSurfaceProvider(previewView.surfaceProvider)
+    DisposableEffect(previewView, lifecycleOwner) {
+        val executor = Executors.newSingleThreadExecutor()
+        val mainExecutor = ContextCompat.getMainExecutor(context)
+        var disposed = false
+        var handled = false
+        var provider: ProcessCameraProvider? = null
+        val preview = Preview.Builder().build().also {
+            it.setSurfaceProvider(previewView.surfaceProvider)
+        }
+        val analysis = ImageAnalysis.Builder()
+            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            .build()
+        analysis.setAnalyzer(executor, QrAnalyzer { text ->
+            mainExecutor.execute {
+                if (!disposed && !handled) {
+                    handled = true
+                    latestOnScanned(text)
                 }
-                val analysis = ImageAnalysis.Builder()
-                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                    .build()
-                analysis.setAnalyzer(executor, QrAnalyzer { text ->
-                    if (!handled) {
-                        handled = true
-                        // Analysis runs on its own executor; hop to the main
-                        // thread before touching Compose state.
-                        previewView.post { onScanned(text) }
-                    }
-                })
+            }
+        })
+
+        val future = ProcessCameraProvider.getInstance(context)
+        future.addListener({
+            if (!disposed) {
                 try {
-                    provider.unbindAll()
-                    provider.bindToLifecycle(
+                    val cameraProvider = future.get()
+                    provider = cameraProvider
+                    cameraProvider.bindToLifecycle(
                         lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis,
                     )
                 } catch (_: Exception) {
-                    // Nothing sensible to do if the camera won't bind; the
-                    // screen simply shows no preview rather than crashing.
+                    // Leave the screen usable if the camera won't bind.
                 }
-            }, ContextCompat.getMainExecutor(ctx))
-            previewView
-        },
+            }
+        }, mainExecutor)
+
+        onDispose {
+            disposed = true
+            analysis.clearAnalyzer()
+            provider?.unbind(preview, analysis)
+            executor.shutdown()
+        }
+    }
+
+    AndroidView(
+        modifier = Modifier.fillMaxSize(),
+        factory = { previewView },
     )
 }

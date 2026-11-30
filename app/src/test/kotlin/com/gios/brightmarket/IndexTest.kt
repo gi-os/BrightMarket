@@ -530,6 +530,20 @@ class MarkdownTest {
     // -----------------------------------------------------------------------
 
     @Test
+    fun `adding a GitHub repo preserves the selected release preference`() {
+        assertEquals(Tracked.Entry("termux/termux-app", prerelease = true),
+            Tracked.entryFromInput("https://github.com/termux/termux-app", prerelease = true))
+        assertEquals(Tracked.Entry("termux/termux-app"),
+            Tracked.entryFromInput("termux/termux-app", prerelease = false))
+    }
+
+    @Test
+    fun `adding empty or unsupported input does not create a tracked repo`() {
+        assertNull(Tracked.entryFromInput("", prerelease = true))
+        assertNull(Tracked.entryFromInput("https://codeberg.org/owner/project", prerelease = true))
+    }
+
+    @Test
     fun `versionCode is read from build-NN tags, not just dotted ones`() {
         // The bug: substringAfterLast('.') returns the whole tag when there is
         // no dot, so `build-70` parsed to null and became 0 -- and 0 is never

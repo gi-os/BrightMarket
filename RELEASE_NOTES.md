@@ -4,6 +4,11 @@ The top section is published as the body of the next GitHub Release. Add a new
 section above the previous one when shipping something worth telling people
 about; CI reads only down to the second `## ` heading.
 
+## v1.36
+
+When you add or scan a GitHub repo, you can turn on **Pre-releases** before tracking
+it. The **Open the camera** button on **Add an app** now opens the QR scanner.
+
 ## v1.35
 
 **Lite apps say they are Lite, and point you to the full app.**
